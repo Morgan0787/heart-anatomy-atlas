@@ -22,6 +22,9 @@ const slow = document.querySelector('#slow');
 const rhythmGroup = document.querySelector('#rhythms');
 const rhythmName = document.querySelector('#rhythm-name');
 const rhythmSummary = document.querySelector('#rhythm-summary');
+const rateControl = document.querySelector('#rate-control');
+const rateSlider = document.querySelector('#rate');
+const rateValue = document.querySelector('#rate-value');
 const phaseSummary = document.querySelector('#phase-summary');
 const phases = [
   ['Наполнение', 'Предсердно-желудочковые клапаны открыты. Кровь поступает из предсердий в желудочки. В конце наполнения предсердия сокращаются.', true, false],
@@ -242,30 +245,49 @@ function stopCycle() {
 }
 
 const rhythmIcons = {
-  sinus: ['Обычный', 'M1 12h4l2-8 3 14 2-6h6l2-8 3 14 2-6h6'],
-  slow: ['Медленный', 'M1 12h11l2-3 2 5 2-11 3 15 2-6h8'],
-  fast: ['Быстрый', 'M1 12h3l2-2 2 4 2-10 3 14 2-6h3l2-2 2 4 2-10 3 14 2-6h2'],
-  respiratory: ['Дыхание', 'M1 12h3l2-7 3 12 2-5h2l2-6 3 10 2-4h5l2-5 2 9 2-4'],
-  fibrillation: ['ФП', 'M1 12l2-2 2 3 2-4 2 6 3-12 3 15 3-7 2 2 2-4 2 6 3-11 3 13 1-5'],
+  sinus: 'M1 12h4l2-8 3 14 2-6h6l2-8 3 14 2-6h6',
+  slow: 'M1 12h11l2-3 2 5 2-11 3 15 2-6h8',
+  fast: 'M1 12h3l2-2 2 4 2-10 3 14 2-6h3l2-2 2 4 2-10 3 14 2-6h2',
+  respiratory: 'M1 12h3l2-7 3 12 2-5h2l2-6 3 10 2-4h5l2-5 2 9 2-4',
+  fibrillation: 'M1 12l2-2 2 3 2-4 2 6 3-12 3 15 3-7 2 2 2-4 2 6 3-11 3 13 1-5',
 };
+const rates = new Map();
 const rhythmButtons = new Map();
 for (const [id, config] of Object.entries(rhythms)) {
-  const [label, path] = rhythmIcons[id];
+  if (config.bpm !== undefined) rates.set(id, config.bpm);
   const button = document.createElement('button');
   button.type = 'button';
   button.dataset.rhythm = id;
-  button.title = config.name;
-  button.setAttribute('aria-label', label + ' — ' + config.name);
-  button.innerHTML = '<svg viewBox="0 0 32 20" aria-hidden="true"><path d="' + path + '"/></svg><span>' + label + '</span>';
+  button.innerHTML = '<svg viewBox="0 0 32 20" aria-hidden="true"><path d="' + rhythmIcons[id] +
+    '"/></svg><span>' + config.name + '</span><span class="rhythm-range">' +
+    config.min + '–' + config.max + ' уд/мин</span>';
   rhythmButtons.set(id, button);
   rhythmGroup.append(button);
 }
 
 function showRhythm() {
+  const config = rhythms[rhythm];
   rhythmButtons.forEach((button, id) => button.setAttribute('aria-pressed', String(id === rhythm)));
-  rhythmName.textContent = rhythms[rhythm].name;
-  rhythmSummary.textContent = rhythms[rhythm].summary;
+  rhythmName.textContent = config.name;
+  rhythmSummary.textContent = config.summary;
+  rateControl.hidden = !rates.has(rhythm);
+  if (rateControl.hidden) return;
+  rateSlider.min = config.min;
+  rateSlider.max = config.max;
+  rateSlider.value = rates.get(rhythm);
+  renderRate();
 }
+
+function renderRate() {
+  const label = rates.get(rhythm) + ' уд/мин';
+  rateValue.value = label;
+  rateSlider.setAttribute('aria-valuetext', label);
+}
+
+rateSlider.addEventListener('input', () => {
+  rates.set(rhythm, rateSlider.valueAsNumber);
+  renderRate();
+});
 
 showRhythm();
 rhythmGroup.addEventListener('click', event => {
@@ -538,11 +560,11 @@ async function start() {
       }
       let elapsed = Math.min(1200, Math.max(0, now - cycleStarted)) / (slowed ? 4 : 1);
       cycleStarted = now;
-      let period = beatDuration(rhythm, beat);
+      let period = beatDuration(rhythm, beat, rates.get(rhythm));
       while (elapsed >= (1 - cycleTime / cycleDuration) * period) {
         elapsed -= (1 - cycleTime / cycleDuration) * period;
         cycleTime = 0;
-        period = beatDuration(rhythm, ++beat);
+        period = beatDuration(rhythm, ++beat, rates.get(rhythm));
       }
       cycleTime += elapsed / period * cycleDuration;
       const sample = sampleCycle(cycleTime);

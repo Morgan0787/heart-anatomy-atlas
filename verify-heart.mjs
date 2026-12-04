@@ -5,6 +5,13 @@ assert.ok(beatDuration('slow', 0) > beatDuration('sinus', 0));
 assert.ok(beatDuration('fast', 0) < beatDuration('sinus', 0));
 assert.notEqual(beatDuration('respiratory', 0), beatDuration('respiratory', 1));
 assert.notEqual(beatDuration('fibrillation', 0), beatDuration('fibrillation', 1));
+assert.equal(beatDuration('sinus', 0),1000);
+assert.equal(beatDuration('sinus', 1),1000);
+assert.equal(beatDuration('slow', 0, 35),60000/35);
+assert.equal(beatDuration('fast', 0, 105),60000/105);
+assert.equal(beatDuration('respiratory', 2),60000/85);
+assert.equal(beatDuration('respiratory', 6),60000/60);
+assert.equal(beatDuration('fibrillation', 3),60000/150);
 const browser = await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
   const page = await browser.newPage({viewport:{width:1366,height:850}, reducedMotion:'reduce'});
@@ -45,7 +52,13 @@ try {
   assert.equal(await fast.getAttribute('aria-pressed'),'true');
   assert.equal(await normal.getAttribute('aria-pressed'),'false');
   assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'true');
-  await page.locator('#rhythm-summary').getByText(/120 уд/).waitFor();
+  await page.locator('#rate-value').getByText('120 уд/мин',{exact:true}).waitFor();
+  const rate = page.locator('#rate');
+  await rate.focus();
+  await page.keyboard.press('Home');
+  for (let i=0;i<4;i++) await page.keyboard.press('ArrowRight');
+  await page.locator('#rate-value').getByText('105 уд/мин',{exact:true}).waitFor();
+  assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'true');
   await page.locator('#slow').click();
   assert.equal(await page.locator('#slow').getAttribute('aria-pressed'),'true');
   const phases = page.locator('#phases button');
@@ -66,6 +79,7 @@ try {
   await page.getByRole('button',{name:'Выброс',exact:true}).click();
   await page.screenshot({path:'heart-valve.png'});
   await page.locator('[data-rhythm=fibrillation]').click();
+  assert.equal(await page.locator('#rate-control').isVisible(),false);
   await page.getByRole('button',{name:'Наполнение',exact:true}).click();
   await page.locator('#phase-summary').getByText(/Согласованного сокращения предсердий нет/).waitFor();
   await page.locator('#routes [data-route-part=mitral]').click();
@@ -79,6 +93,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('3D ready; canvas click, Escape, inner mode, valve mode, whole-heart contraction, reset and narrow layout passed.');
 } finally { await browser.close(); }
+
 
 
 

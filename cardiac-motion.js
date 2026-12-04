@@ -4,21 +4,38 @@ const duration = [1700, 330, 1040, 430];
 export const cycleDuration = duration.reduce((total, value) => total + value, 0);
 
 export const rhythms = {
-  sinus: { name: 'Синусовый ритм', bpm: 72, summary: '72 уд/мин · равномерные интервалы.' },
-  slow: { name: 'Синусовая брадикардия', bpm: 48, summary: '48 уд/мин · равномерные, более длинные интервалы.' },
-  fast: { name: 'Синусовая тахикардия', bpm: 120, summary: '120 уд/мин · равномерные, более короткие интервалы.' },
-  respiratory: { name: 'Дыхательная аритмия', bpm: 72, summary: 'При вдохе интервалы короче, при выдохе — длиннее.' },
-  fibrillation: { name: 'Фибрилляция предсердий', bpm: 95, summary: 'Желудочки бьются нерегулярно. Предсердия теряют согласованное сокращение.' },
+  sinus: {
+    name: 'Нормальный синусовый ритм', min: 60, max: 100, bpm: 60,
+    summary: 'У большинства взрослых в покое частота составляет 60–100 уд/мин.',
+  },
+  slow: {
+    name: 'Синусовая брадикардия', min: 35, max: 59, bpm: 45,
+    summary: 'Равномерный ритм ниже 60 уд/мин. В модели доступно 35–59 уд/мин.',
+  },
+  fast: {
+    name: 'Синусовая тахикардия', min: 101, max: 150, bpm: 120,
+    summary: 'Равномерный ритм выше 100 уд/мин. В модели доступно 101–150 уд/мин.',
+  },
+  respiratory: {
+    name: 'Дыхательная синусовая аритмия', min: 60, max: 85,
+    summary: 'На вдохе ритм ускоряется, на выдохе замедляется. 60–85 уд/мин — пример в модели.',
+  },
+  fibrillation: {
+    name: 'Фибрилляция предсердий', min: 70, max: 150,
+    summary: 'Предсердия сокращаются несогласованно, интервалы между ударами желудочков нерегулярны. 70–150 уд/мин — пример в модели.',
+  },
 };
 
-export function beatDuration(id, beat) {
-  const base = 60000 / rhythms[id].bpm;
-  if (id === 'respiratory') return base * (1 - .22 * Math.sin(beat * Math.PI / 3));
-  if (id === 'fibrillation') {
-    const variation = Math.sin((beat + 1) * 127.1) * 43758.5453;
-    return base * (.62 + .81 * (variation - Math.floor(variation)));
+const fibrillationRates = [88, 129, 73, 150, 96, 70, 112, 83, 138, 77, 107];
+
+export function beatDuration(id, beat, bpm = rhythms[id].bpm) {
+  const { min, max } = rhythms[id];
+  if (id === 'respiratory') {
+    const breathing = (1 + Math.sin(beat * Math.PI / 4)) / 2;
+    return 60000 / THREE.MathUtils.lerp(min, max, breathing);
   }
-  return base;
+  if (id === 'fibrillation') return 60000 / fibrillationRates[beat % fibrillationRates.length];
+  return 60000 / THREE.MathUtils.clamp(bpm, min, max);
 }
 
 export function phaseOffset(index) {
