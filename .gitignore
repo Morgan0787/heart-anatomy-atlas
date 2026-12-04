@@ -1,0 +1,4 @@
+node_modules/
+dist/
+heart-atlas.html
+heart-*.png

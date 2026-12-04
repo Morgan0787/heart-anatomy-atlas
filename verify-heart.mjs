@@ -1,0 +1,40 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+const browser = await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try {
+  const page = await browser.newPage({viewport:{width:1366,height:850}, reducedMotion:'reduce'});
+  const errors = [];
+  page.on('pageerror', e=>errors.push(String(e)));
+  page.on('console', m=>{if(m.type()==='error') errors.push(m.text());});
+  await page.goto(process.argv[2] ?? 'http://127.0.0.1:5173/');
+  await page.locator('[data-ready=true]').waitFor();
+  await page.screenshot({path:'heart-desktop.png'});
+  const stage = await page.locator('#stage').boundingBox();
+  await page.mouse.click(stage.x+stage.width/2,stage.y+stage.height/2);
+  await page.locator('#parts [aria-pressed=true]').waitFor();
+  await page.keyboard.press('Escape');
+  assert.equal(await page.locator('#parts [aria-pressed=true]').count(),0);
+  await page.getByRole('button',{name:'Полости',exact:true}).click();
+  await page.locator('[data-part=left-ventricle]').click();
+  await page.locator('#details h2').getByText('Полость левого желудочка').waitFor();
+  await page.screenshot({path:'heart-detail.png'});
+  await page.getByRole('button',{name:'Клапаны',exact:true}).click();
+  await page.locator('[data-part=mitral]').click();
+  await page.locator('#details h2').getByText('Митральный клапан').waitFor();
+  await page.getByRole('button',{name:'Выброс',exact:true}).click();
+  await page.getByText('Выброс · клапан закрыт',{exact:true}).waitFor();
+  await page.locator('[data-part=aortic-valve]').click();
+  await page.getByText('Выброс · клапан открыт',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Запустить цикл'}).click();
+  await page.getByText('Начало расслабления · клапан закрыт',{exact:true}).waitFor();
+  await page.getByRole('button',{name:'Пауза'}).click();
+  await page.getByRole('button',{name:'Выброс',exact:true}).click();
+  await page.screenshot({path:'heart-valve.png'});
+  await page.getByRole('button',{name:'Общий вид'}).click();
+  await page.setViewportSize({width:390,height:844});
+  await page.screenshot({path:'heart-mobile.png',fullPage:true});
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
+  assert.deepEqual(errors,[]);
+  console.log('3D ready; canvas click, Escape, inner mode, valve mode, reset and narrow layout passed.');
+} finally { await browser.close(); }
+
