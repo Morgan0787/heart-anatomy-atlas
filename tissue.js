@@ -1,41 +1,46 @@
 import * as THREE from 'three';
 
 const tones = {
-  'right-atrium': '#85484a',
-  'left-atrium': '#93544f',
-  'ventricular-wall': '#953d41',
+  'right-atrium': '#864546',
+  'left-atrium': '#96504e',
+  'ventricular-wall': '#8f3c42',
   'right-ventricle': '#785067',
   'left-ventricle': '#a95056',
-  'ascending-aorta': '#a45950',
-  'aortic-arch': '#a45950',
-  'pulmonary-trunk': '#86646e',
-  'superior-vena-cava': '#59516c',
-  'left-coronary': '#c18066',
-  'right-coronary': '#b97661',
+  'ascending-aorta': '#a0524a',
+  'aortic-arch': '#a0524a',
+  'pulmonary-trunk': '#87636b',
+  'superior-vena-cava': '#655266',
+  'left-coronary': '#b66c56',
+  'right-coronary': '#ac624f',
 };
 
 export function tissueMaterial(part) {
   const isValve = part.mode === 'valves';
   const material = new THREE.MeshPhysicalMaterial({
     color: tones[part.id] ?? '#b88a79',
-    roughness: isValve ? .56 : .67,
-    clearcoat: isValve ? .1 : .19,
-    clearcoatRoughness: .53,
+    roughness: isValve ? .60 : .62,
+    clearcoat: isValve ? .10 : .25,
+    clearcoatRoughness: .46,
     side: THREE.DoubleSide,
   });
   material.name = 'Anatomical tissue';
   return material;
 }
 
-export function addTissueDetail(material) {
-  material.customProgramCacheKey = () => 'tissue-v2';
+export function addTissueDetail(material, hasProximity) {
+  material.customProgramCacheKey = () => hasProximity ? 'tissue-coronary-v3' : 'tissue-v3';
+  const vertexInputs = hasProximity ? 'attribute float coronaryProximity; varying float coronaryWeight;' : '';
+  const vertexAssignment = hasProximity ? 'coronaryWeight = coronaryProximity;' : '';
+  const fragmentInput = hasProximity ? 'varying float coronaryWeight;' : '';
+  const fatWeight = hasProximity ? 'smoothstep(.32,.83,coronaryWeight + (mottling-.5)*.22) * (.34 + broad*.36)' : '0.0';
   material.onBeforeCompile = shader => {
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec3 tissuePosition;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntissuePosition = position;');
+      .replace('#include <common>', '#include <common>\nvarying vec3 tissuePosition;' + vertexInputs)
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\ntissuePosition = position;' + vertexAssignment);
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 tissuePosition;
+${fragmentInput}
 vec4 tissueHash(vec4 p) {
   p = fract(p * .1031);
   p *= p + 33.33;
@@ -58,16 +63,20 @@ vec3 tp = tissuePosition;
 float broad = tissueNoise(tp*9.0);
 float mottling = tissueNoise(tp*29.0);
 float grain = tissueNoise(tp*102.0);
-float fibers = tissueNoise(vec3(tp.x*93.0,tp.y*19.0,tp.z*71.0)+broad*2.0);
+float strand = tp.x + .25*tp.y + .12*tp.y*tp.y;
+float fibers = tissueNoise(vec3(strand*93.0,tp.y*16.0,tp.z*77.0)+broad*2.0);
 float detailFade = 1.0-smoothstep(.004,.019,length(fwidth(tp)));
-diffuseColor.rgb *= .79 + broad*.27 + mottling*.17 + (fibers-.5)*.13*detailFade;
+float fat = ${fatWeight};
+diffuseColor.rgb *= .74 + broad*.32 + mottling*.22 + (fibers-.5)*.15*detailFade;
+vec3 warmTissue = mix(vec3(.27,.116,.053), vec3(.49,.29,.13), mottling);
+diffuseColor.rgb = mix(diffuseColor.rgb, warmTissue, fat);
 diffuseColor.rgb += vec3(.024,.012,.008)*smoothstep(.54,.84,broad)*smoothstep(.27,.75,mottling);
 `)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>
-roughnessFactor = clamp(roughnessFactor + (broad-.5)*.22 + (grain-.5)*.12*detailFade,.32,.89);
+roughnessFactor = clamp(roughnessFactor + (broad-.5)*.19 + (grain-.5)*.10*detailFade + fat*.07,.34,.89);
 `)
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
-float tissueHeight = (mottling*.0007 + grain*.00033 + fibers*.0008)*detailFade;
+float tissueHeight = (mottling*.00068 + grain*.00025 + fibers*.00088 + mottling*fat*.001)*detailFade;
 vec3 surfaceX = dFdx(-vViewPosition);
 vec3 surfaceY = dFdy(-vViewPosition);
 vec3 slopeX = cross(surfaceY, normal);
@@ -78,3 +87,5 @@ normal = normalize(max(abs(determinant),.00000001)*normal-surfaceGradient);
 `);
   };
 }
+
+

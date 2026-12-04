@@ -5,7 +5,7 @@ import { circulationRoutes, groups, parts, studyNotes } from './anatomy.js';
 import { addTissueDetail, tissueMaterial } from './tissue.js';
 import { addMotionTargets, beatDuration, cycleDuration, phaseOffset, phasePose, rhythms, sampleCycle } from './cardiac-motion.js';
 import { createHeartAudio, cycleSoundCues } from './heart-audio.js';
-import { refineVessel } from './heart-geometry.js';
+import { refineVessel, sampleCoronarySurface } from './heart-geometry.js';
 import './heart.css';
 
 const audio = createHeartAudio();
@@ -142,7 +142,7 @@ function register(part, object, parent) {
   object.traverse(mesh => {
     if (!mesh.isMesh) return;
     mesh.material = mesh.material.clone();
-    addTissueDetail(mesh.material);
+    addTissueDetail(mesh.material, mesh.geometry.hasAttribute('coronaryProximity'));
     const ghost = new THREE.MeshLambertMaterial({
       color: mesh.material.color.clone().lerp(new THREE.Color('#847989'), .64),
       transparent: true,
@@ -539,6 +539,7 @@ async function start() {
       model = await loader.loadAsync('./heart.glb');
     }
   }
+  const applyCoronarySurface = sampleCoronarySurface(model.scene);
   const bounds = new THREE.Box3().setFromObject(model.scene);
   const center = bounds.getCenter(new THREE.Vector3());
   const size = bounds.getSize(new THREE.Vector3());
@@ -547,6 +548,7 @@ async function start() {
     const mesh = model.scene.getObjectByName(part.id);
     if (!mesh) throw new Error('Missing ' + part.id);
     mesh.geometry = mesh.geometry.clone();
+    applyCoronarySurface(part.id, mesh.geometry);
     mesh.geometry.translate(-center.x, -center.y, -center.z);
     mesh.geometry.scale(scale, scale, scale);
     if (['superior-vena-cava', 'ascending-aorta', 'aortic-arch', 'pulmonary-trunk'].includes(part.id)) refineVessel(mesh.geometry);
@@ -698,6 +700,7 @@ start().catch(error => {
   console.error(error);
   status.textContent = 'Не удалось открыть 3D-модель. Описания доступны в списке структур.';
 });
+
 
 
 

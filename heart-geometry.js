@@ -56,3 +56,47 @@ export function refineVessel(geometry) {
   return geometry;
 }
 
+
+const outerWalls = new Set(['right-atrium', 'left-atrium', 'ventricular-wall']);
+const cellSize = .115;
+
+export function sampleCoronarySurface(model) {
+  const cells = new Map();
+  const gridKey = (x, y, z) => x + '/' + y + '/' + z;
+  for (const name of ['left-coronary', 'right-coronary']) {
+    const positions = model.getObjectByName(name)?.geometry.getAttribute('position');
+    if (!positions) continue;
+    for (let i = 0; i < positions.count; i += 3) {
+      const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+      const key = gridKey(Math.floor(x / cellSize), Math.floor(y / cellSize), Math.floor(z / cellSize));
+      if (!cells.has(key)) cells.set(key, []);
+      cells.get(key).push(x, y, z);
+    }
+  }
+
+  const reach = cellSize * cellSize;
+  return (id, geometry) => {
+    if (!outerWalls.has(id)) return;
+    const positions = geometry.getAttribute('position');
+    const weights = new Float32Array(positions.count);
+    for (let i = 0; i < weights.length; i++) {
+      const x = positions.getX(i), y = positions.getY(i), z = positions.getZ(i);
+      const cx = Math.floor(x / cellSize), cy = Math.floor(y / cellSize), cz = Math.floor(z / cellSize);
+      let minimum = reach;
+      for (let dx = -1; dx <= 1; dx++) {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dz = -1; dz <= 1; dz++) {
+            const points = cells.get(gridKey(cx + dx, cy + dy, cz + dz));
+            if (!points) continue;
+            for (let k = 0; k < points.length; k += 3) {
+              const d = (x - points[k]) ** 2 + (y - points[k + 1]) ** 2 + (z - points[k + 2]) ** 2;
+              minimum = Math.min(minimum, d);
+            }
+          }
+        }
+      }
+      weights[i] = 1 - Math.sqrt(minimum) / cellSize;
+    }
+    geometry.setAttribute('coronaryProximity', new THREE.BufferAttribute(weights, 1));
+  };
+}
