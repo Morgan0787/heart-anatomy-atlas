@@ -37,7 +37,14 @@ try {
   await page.locator('[data-part=aortic-valve]').click();
   await page.getByText('Выброс · клапан открыт',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Запустить цикл'}).click();
-  await page.locator('#rhythm').selectOption('fast');
+  const normal = page.locator('[data-rhythm=sinus]');
+  const fast = page.locator('[data-rhythm=fast]');
+  assert.equal(await normal.getAttribute('aria-pressed'),'true');
+  await fast.focus();
+  await page.keyboard.press('Space');
+  assert.equal(await fast.getAttribute('aria-pressed'),'true');
+  assert.equal(await normal.getAttribute('aria-pressed'),'false');
+  assert.equal(await page.locator('#play').getAttribute('aria-pressed'),'true');
   await page.locator('#rhythm-summary').getByText(/120 уд/).waitFor();
   await page.locator('#slow').click();
   assert.equal(await page.locator('#slow').getAttribute('aria-pressed'),'true');
@@ -58,7 +65,7 @@ try {
   assert.equal(await page.locator('#phases button:disabled').count(), 0);
   await page.getByRole('button',{name:'Выброс',exact:true}).click();
   await page.screenshot({path:'heart-valve.png'});
-  await page.locator('#rhythm').selectOption('fibrillation');
+  await page.locator('[data-rhythm=fibrillation]').click();
   await page.getByRole('button',{name:'Наполнение',exact:true}).click();
   await page.locator('#phase-summary').getByText(/Согласованного сокращения предсердий нет/).waitFor();
   await page.locator('#routes [data-route-part=mitral]').click();
@@ -72,6 +79,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('3D ready; canvas click, Escape, inner mode, valve mode, whole-heart contraction, reset and narrow layout passed.');
 } finally { await browser.close(); }
+
 
 
 

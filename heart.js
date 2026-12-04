@@ -19,7 +19,8 @@ const meshMaterials = new WeakMap();
 const flowBead = new THREE.SphereGeometry(.026, 12, 8);
 const play = document.querySelector('#play');
 const slow = document.querySelector('#slow');
-const rhythmSelect = document.querySelector('#rhythm');
+const rhythmGroup = document.querySelector('#rhythms');
+const rhythmName = document.querySelector('#rhythm-name');
 const rhythmSummary = document.querySelector('#rhythm-summary');
 const phaseSummary = document.querySelector('#phase-summary');
 const phases = [
@@ -91,10 +92,11 @@ keyLight.shadow.camera.updateProjectionMatrix();
 keyLight.shadow.bias = -.0002;
 keyLight.shadow.normalBias = .024;
 keyLight.shadow.radius = 3;
+keyLight.shadow.intensity = .58;
 const rimLight = new THREE.DirectionalLight(0xc9c8ed, 2.3);
 rimLight.position.set(4, 2, -3);
-const fillLight = new THREE.DirectionalLight(0xf1ccd3, .48);
-fillLight.position.set(3, -2, 4);
+const fillLight = new THREE.DirectionalLight(0xf2dcdb, 1.12);
+fillLight.position.set(1, -4, 4);
 scene.add(keyLight, rimLight, fillLight);
 
 function register(part, object, parent) {
@@ -239,13 +241,38 @@ function stopCycle() {
   showPhase(phase);
 }
 
+const rhythmIcons = {
+  sinus: ['Обычный', 'M1 12h4l2-8 3 14 2-6h6l2-8 3 14 2-6h6'],
+  slow: ['Медленный', 'M1 12h11l2-3 2 5 2-11 3 15 2-6h8'],
+  fast: ['Быстрый', 'M1 12h3l2-2 2 4 2-10 3 14 2-6h3l2-2 2 4 2-10 3 14 2-6h2'],
+  respiratory: ['Дыхание', 'M1 12h3l2-7 3 12 2-5h2l2-6 3 10 2-4h5l2-5 2 9 2-4'],
+  fibrillation: ['ФП', 'M1 12l2-2 2 3 2-4 2 6 3-12 3 15 3-7 2 2 2-4 2 6 3-11 3 13 1-5'],
+};
+const rhythmButtons = new Map();
 for (const [id, config] of Object.entries(rhythms)) {
-  rhythmSelect.add(new Option(config.name, id));
+  const [label, path] = rhythmIcons[id];
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.rhythm = id;
+  button.title = config.name;
+  button.setAttribute('aria-label', label + ' — ' + config.name);
+  button.innerHTML = '<svg viewBox="0 0 32 20" aria-hidden="true"><path d="' + path + '"/></svg><span>' + label + '</span>';
+  rhythmButtons.set(id, button);
+  rhythmGroup.append(button);
 }
-rhythmSummary.textContent = rhythms[rhythm].summary;
-rhythmSelect.addEventListener('change', () => {
-  rhythm = rhythmSelect.value;
+
+function showRhythm() {
+  rhythmButtons.forEach((button, id) => button.setAttribute('aria-pressed', String(id === rhythm)));
+  rhythmName.textContent = rhythms[rhythm].name;
   rhythmSummary.textContent = rhythms[rhythm].summary;
+}
+
+showRhythm();
+rhythmGroup.addEventListener('click', event => {
+  const button = event.target.closest('[data-rhythm]');
+  if (!button || button.dataset.rhythm === rhythm) return;
+  rhythm = button.dataset.rhythm;
+  showRhythm();
   beat = 0;
   if (cycleStarted !== null) {
     cycleTime = 0;
