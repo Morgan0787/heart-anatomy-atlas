@@ -9,6 +9,12 @@ try {
   await page.goto(process.argv[2] ?? 'http://127.0.0.1:5173/');
   await page.locator('[data-ready=true]').waitFor();
   await page.screenshot({path:'heart-desktop.png'});
+  const relaxed = await page.locator('canvas').screenshot();
+  await page.getByRole('button',{name:'Выброс',exact:true}).click();
+  await page.screenshot({path:'heart-contraction.png'});
+  const contracted = await page.locator('canvas').screenshot();
+  assert.notDeepEqual(relaxed, contracted, 'Whole-heart geometry should change during ejection');
+  await page.getByRole('button',{name:'Наполнение',exact:true}).click();
   const stage = await page.locator('#stage').boundingBox();
   await page.mouse.click(stage.x+stage.width/2,stage.y+stage.height/2);
   await page.locator('#parts [aria-pressed=true]').waitFor();
@@ -26,7 +32,7 @@ try {
   await page.locator('[data-part=aortic-valve]').click();
   await page.getByText('Выброс · клапан открыт',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Запустить цикл'}).click();
-  await page.getByText('Начало расслабления · клапан закрыт',{exact:true}).waitFor();
+  await page.locator('#phases button[aria-pressed=true]').getByText('Начало расслабления',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Пауза'}).click();
   await page.getByRole('button',{name:'Выброс',exact:true}).click();
   await page.screenshot({path:'heart-valve.png'});
@@ -35,6 +41,7 @@ try {
   await page.screenshot({path:'heart-mobile.png',fullPage:true});
   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),390);
   assert.deepEqual(errors,[]);
-  console.log('3D ready; canvas click, Escape, inner mode, valve mode, reset and narrow layout passed.');
+  console.log('3D ready; canvas click, Escape, inner mode, valve mode, whole-heart contraction, reset and narrow layout passed.');
 } finally { await browser.close(); }
+
 

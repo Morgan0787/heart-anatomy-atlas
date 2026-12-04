@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { groups, parts } from './anatomy.js';
+import { addTissueDetail, tissueMaterial } from './tissue.js';
+import { addMotionTargets, cycleDuration, phaseOffset, phasePose, sampleCycle } from './cardiac-motion.js';
 import './heart.css';
 
 const stage = document.querySelector('#stage');
@@ -11,8 +13,9 @@ const catalog = document.querySelector('#parts');
 const buttons = [...document.querySelectorAll('[data-mode]')];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const objects = new Map();
-const cycle = document.querySelector('#cycle');
+const flowBead = new THREE.SphereGeometry(.026, 12, 8);
 const play = document.querySelector('#play');
+const phaseSummary = document.querySelector('#phase-summary');
 const phases = [
   ['Наполнение', 'Предсердно-желудочковые клапаны открыты. Кровь поступает из предсердий в желудочки. В конце наполнения предсердия сокращаются.', true, false],
   ['Начало сокращения', 'Желудочки начинают сокращаться. Давление закрывает митральный и трёхстворчатый клапаны. Все четыре клапана на короткое время закрыты.', false, false],
@@ -24,13 +27,17 @@ const phaseButtons = phases.map(([name], index) => {
   button.textContent = name;
   button.addEventListener('click', () => {
     stopCycle();
+    cycleTime = phaseOffset(index);
+    progress = [.18, .65, .67, .55][index];
     showPhase(index);
   });
   return button;
 });
 document.querySelector('#phases').replaceChildren(...phaseButtons);
 let phase = 0;
-let timer = null;
+let cycleStarted = null;
+let cycleTime = 0;
+let progress = .12;
 let mode = 'outer';
 let selected = null;
 let cameraGoal = null;
@@ -40,14 +47,21 @@ let controls;
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, .05, 100);
 const anatomy = new THREE.Group();
-scene.add(anatomy, new THREE.HemisphereLight(0xffe5ec, 0x5e577e, 2.1));
-for (const [color, intensity, position] of [
-  [0xffe2cd, 3.2, [3, 5, 5]], [0xc2c7ff, 2.4, [-4, 1, -2]],
-]) {
-  const light = new THREE.DirectionalLight(color, intensity);
-  light.position.set(...position);
-  scene.add(light);
-}
+scene.add(anatomy, new THREE.HemisphereLight(0xffe4d8, 0x6c4f58, 1.45));
+const keyLight = new THREE.DirectionalLight(0xffe4d7, 3.05);
+keyLight.position.set(-3, 5, 4);
+keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(1536, 1536);
+Object.assign(keyLight.shadow.camera, { left: -3.3, right: 3.3, top: 3.3, bottom: -3.3, near: .5, far: 13 });
+keyLight.shadow.camera.updateProjectionMatrix();
+keyLight.shadow.bias = -.0002;
+keyLight.shadow.normalBias = .024;
+keyLight.shadow.radius = 3;
+const rimLight = new THREE.DirectionalLight(0xc9c8ed, 2.3);
+rimLight.position.set(4, 2, -3);
+const fillLight = new THREE.DirectionalLight(0xf1ccd3, .48);
+fillLight.position.set(3, -2, 4);
+scene.add(keyLight, rimLight, fillLight);
 
 function register(part, object, parent) {
   object.updateMatrixWorld(true);
@@ -61,6 +75,9 @@ function register(part, object, parent) {
   object.traverse(mesh => {
     if (!mesh.isMesh) return;
     mesh.material = mesh.material.clone();
+    addTissueDetail(mesh.material);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
     mesh.userData.partId = part.id;
     meshes.push(mesh);
   });
@@ -70,7 +87,7 @@ function register(part, object, parent) {
 
 function makeValve(part, index) {
   const object = new THREE.Group();
-  const material = new THREE.MeshStandardMaterial({ color: part.color, roughness: .46, side: THREE.DoubleSide });
+  const material = tissueMaterial(part);
   const rim = new THREE.Mesh(new THREE.TorusGeometry(.47, .045, 16, 64), material);
   object.add(rim);
   const cusps = part.id === 'mitral' ? 2 : 3;
@@ -108,6 +125,19 @@ function makeValve(part, index) {
   }
   object.position.set(index % 2 ? .64 : -.64, index < 2 ? .65 : -.65, 0);
   register(part, object, scene);
+  const flow = new THREE.Group();
+  const color = ['mitral', 'aortic-valve'].includes(part.id) ? '#ff706b' : '#84a6f4';
+  const tracer = new THREE.MeshBasicMaterial({ color });
+  for (let i = 0; i < 12; i++) {
+    const bead = new THREE.Mesh(flowBead, tracer);
+    const angle = i * 2.4;
+    const radius = .09 + .16 * ((i % 5) / 4);
+    bead.position.set(radius * Math.cos(angle), radius * Math.sin(angle), 0);
+    flow.add(bead);
+  }
+  flow.visible = false;
+  object.add(flow);
+  objects.get(part.id).flow = flow;
 }
 
 function showDetails() {
@@ -115,7 +145,7 @@ function showDetails() {
   const [phaseName, phaseText, avOpen, outflowOpen] = phases[phase];
   if (!part && mode === 'valves') {
     details.innerHTML = '<h2>' + phaseName + '</h2><p>' + phaseText +
-      '</p><p class="note">Клапаны показаны увеличенными и схематически. Нажмите на клапан, чтобы рассмотреть его створки.</p>';
+      '</p><p class="note">Клапаны показаны увеличенными. При запуске цикла точки показывают направление тока крови через открытые клапаны.</p>';
     return;
   }
   if (!part) {
@@ -143,21 +173,21 @@ function showDetails() {
 function showPhase(index) {
   phase = index;
   phaseButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === phase)));
+  phaseSummary.textContent = phases[phase][1];
   showDetails();
 }
 
 function stopCycle() {
-  clearInterval(timer);
-  timer = null;
+  cycleStarted = null;
   play.setAttribute('aria-pressed', 'false');
   play.textContent = '▶ Запустить цикл';
 }
 
 play.addEventListener('click', () => {
-  if (timer) return stopCycle();
+  if (cycleStarted !== null) return stopCycle();
   play.setAttribute('aria-pressed', 'true');
   play.textContent = 'Ⅱ Пауза';
-  timer = setInterval(() => showPhase((phase + 1) % phases.length), 1700);
+  cycleStarted = performance.now() - cycleTime;
 });
 
 function cameraTo(target, distance, direction) {
@@ -181,6 +211,7 @@ function updateScene(reframe = true) {
       mesh.material.transparent = ghost;
       mesh.material.opacity = ghost ? .16 : 1;
       mesh.material.depthWrite = !ghost;
+      mesh.castShadow = !ghost;
       mesh.renderOrder = active ? 2 : 0;
       mesh.material.needsUpdate = true;
     }
@@ -200,7 +231,6 @@ function updateScene(reframe = true) {
 }
 
 function updateInterface() {
-  cycle.hidden = mode !== 'valves';
   showPhase(phase);
   buttons.forEach(button => button.setAttribute('aria-pressed', String(mode === button.dataset.mode)));
   const shown = parts.filter(part => part.mode === mode);
@@ -227,8 +257,6 @@ function select(id, fromCatalog = false) {
 }
 
 function reset(nextMode = mode) {
-  stopCycle();
-  phase = 0;
   mode = nextMode;
   selected = null;
   updateInterface();
@@ -250,6 +278,8 @@ async function start() {
   renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = .94;
+  renderer.shadowMap.enabled = true;
   renderer.domElement.setAttribute('aria-label', 'Вращаемая анатомическая модель');
   stage.prepend(renderer.domElement);
   camera.position.set(.4, .4, 5.4);
@@ -278,7 +308,9 @@ async function start() {
     mesh.geometry = mesh.geometry.clone();
     mesh.geometry.translate(-center.x, -center.y, -center.z);
     mesh.geometry.scale(scale, scale, scale);
-    mesh.material = new THREE.MeshStandardMaterial({ color: part.color, roughness: .48, side: THREE.DoubleSide });
+    mesh.material = tissueMaterial(part);
+    addMotionTargets(mesh.geometry, part.id);
+    mesh.updateMorphTargets();
     register(part, mesh, anatomy);
   }
   parts.filter(item => item.mode === 'valves').forEach(makeValve);
@@ -304,13 +336,36 @@ async function start() {
   renderer.setAnimationLoop(now => {
     const speed = reduced.matches ? 1 : 1 - Math.exp(-Math.min(now - last, 50) / 85);
     last = now;
-    for (const [id, { holder, goal, meshes }] of objects) {
+    if (cycleStarted !== null) {
+      cycleTime = Math.max(0, now - cycleStarted) % cycleDuration;
+      const sample = sampleCycle(cycleTime);
+      progress = sample.progress;
+      if (sample.index !== phase) showPhase(sample.index);
+    }
+    const pose = phasePose(phase, progress);
+    for (const [id, { holder, goal, meshes, flow }] of objects) {
       holder.position.lerp(goal, speed);
       if (!holder.visible) continue;
       const open = Number(phases[phase][id.endsWith('-valve') ? 3 : 2]);
       for (const mesh of meshes) {
         const morphs = mesh.morphTargetInfluences;
-        if (morphs) morphs[0] = THREE.MathUtils.lerp(morphs[0], open, speed);
+        if (!morphs) continue;
+        if (morphs.length === 1) {
+          morphs[0] = THREE.MathUtils.lerp(morphs[0], open, speed);
+        } else {
+          morphs[0] = THREE.MathUtils.lerp(morphs[0], pose.atrial, speed);
+          morphs[1] = THREE.MathUtils.lerp(morphs[1], pose.ventricular, speed);
+          morphs[2] = THREE.MathUtils.lerp(morphs[2], pose.arterial, speed);
+        }
+      }
+      if (flow) {
+        flow.visible = Boolean(open) && cycleStarted !== null && !reduced.matches && (!selected || id === selected);
+        if (flow.visible) {
+          const direction = id.endsWith('-valve') ? 1 : -1;
+          flow.children.forEach((bead, i) => {
+            bead.position.z = direction * (((cycleTime / 540 + i / 12) % 1) * 1.12 - .56);
+          });
+        }
       }
     }
     if (cameraGoal) {
