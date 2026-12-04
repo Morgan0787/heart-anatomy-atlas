@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { groups, parts } from './anatomy.js';
+import { circulationRoutes, groups, parts, studyNotes } from './anatomy.js';
 import { addTissueDetail, tissueMaterial } from './tissue.js';
 import { addMotionTargets, beatDuration, cycleDuration, phaseOffset, phasePose, rhythms, sampleCycle } from './cardiac-motion.js';
 import './heart.css';
@@ -10,6 +10,8 @@ const stage = document.querySelector('#stage');
 const status = document.querySelector('#status');
 const details = document.querySelector('#details');
 const catalog = document.querySelector('#parts');
+const catalogTitle = document.querySelector('#catalog-title');
+const detailLink = document.querySelector('#jump-detail');
 const buttons = [...document.querySelectorAll('[data-mode]')];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const objects = new Map();
@@ -189,28 +191,26 @@ function makeValve(part) {
 function showDetails() {
   const part = parts.find(item => item.id === selected);
   const [phaseName, phaseText, avOpen, outflowOpen] = phases[phase];
-  if (!part && mode === 'valves') {
-    details.innerHTML = '<h2>Клапаны сердца</h2><p>Выберите клапан на модели или в списке. Полупрозрачное сердце показывает его примерное расположение.</p>' +
-      '<p class="note">Форма клапанов показана схематически. Движущиеся точки показывают направление тока крови.</p>';
-    return;
-  }
   if (!part) {
-    const heading = mode === 'outer' ? 'Выберите часть сердца' : groups[mode];
-    const copy = {
-      outer: 'Нажмите на модель или выберите структуру из списка. Она отделится от сердца и приблизится.',
-      inner: 'Наружные стенки скрыты, чтобы можно было рассмотреть внутреннее пространство обоих желудочков.',
-      valves: 'Четыре схематические модели показывают форму и число створок. Выберите клапан, чтобы рассмотреть его строение.',
+    const overview = {
+      outer: ['Выберите структуру', 'Нажмите на сердце или выберите название из списка. Вы увидите, где находится деталь и как она работает.', 'На переднем виде правая сторона сердца будет слева от вас.'],
+      inner: ['Полости желудочков', 'Цветные объёмы показывают пространство внутри желудочков. Их можно сравнить через полупрозрачную стенку сердца.', 'Правый желудочек отправляет кровь в лёгкие, левый — в аорту.'],
+      valves: ['Клапаны сердца', 'Выберите клапан, чтобы рассмотреть его створки. Запустите цикл, чтобы увидеть, когда клапан открывается.', 'Клапаны показаны схематически. Движущиеся точки обозначают направление тока крови.'],
     };
-    details.innerHTML = '<h2>' + heading + '</h2><p>' + copy[mode] + '</p>';
+    const [heading, intro, key] = overview[mode];
+    details.innerHTML = '<h2>' + heading + '</h2><p>' + intro + '</p><p class="note">' + key + '</p>';
     return;
   }
-  details.innerHTML = '<h2>' + part.name + '</h2><dl><dt>Расположение</dt><dd>' + part.location +
-    '</dd><dt>Функция и строение</dt><dd>' + part.functionText + '</dd><dt>Путь крови</dt><dd>' + part.flow +
-    '</dd></dl>' + (part.note ? '<p class="note">' + part.note + '</p>' : '');
+  const [latin, observation] = studyNotes[part.id];
+  details.innerHTML = '<h2>' + part.name + '</h2><p class="term" lang="la">' + latin +
+    '</p><dl><dt>Где находится</dt><dd>' + part.location +
+    '</dd><dt>Как работает</dt><dd>' + part.functionText + '</dd><dt>Путь крови</dt><dd>' + part.flow +
+    '</dd><dt>Что найти на модели</dt><dd>' + observation + '</dd></dl>' +
+    (part.note ? '<p class="note">' + part.note + '</p>' : '');
   if (mode === 'valves') {
     const state = (part.id.endsWith('-valve') ? outflowOpen : avOpen) ? 'открыт' : 'закрыт';
     const line = document.createElement('p');
-    line.className = 'note';
+    line.className = 'valve-state';
     line.textContent = phaseName + ' · клапан ' + state;
     details.append(line);
   }
@@ -234,7 +234,7 @@ function showPhase(index) {
 function stopCycle() {
   cycleStarted = null;
   play.setAttribute('aria-pressed', 'false');
-  play.textContent = '▶ Запустить цикл';
+  play.textContent = 'Запустить цикл';
   setDrawingScale();
   showPhase(phase);
 }
@@ -261,7 +261,7 @@ slow.addEventListener('click', () => {
 play.addEventListener('click', () => {
   if (cycleStarted !== null) return stopCycle();
   play.setAttribute('aria-pressed', 'true');
-  play.textContent = 'Ⅱ Пауза';
+  play.textContent = 'Пауза';
   cycleStarted = performance.now();
   playbackScale = Math.min(devicePixelRatio, 1.05);
   slowFrames = 0;
@@ -325,7 +325,8 @@ function updateInterface() {
   else showDetails();
   buttons.forEach(button => button.setAttribute('aria-pressed', String(mode === button.dataset.mode)));
   const shown = parts.filter(part => part.mode === mode);
-  document.querySelector('#count').textContent = shown.length + ' / ' + parts.length;
+  catalogTitle.textContent = groups[mode];
+  document.querySelector('#count').textContent = String(shown.length);
   catalog.replaceChildren(...shown.map(part => {
     const button = document.createElement('button');
     button.dataset.part = part.id;
@@ -336,8 +337,9 @@ function updateInterface() {
     return button;
   }));
   document.querySelector('#hint').textContent = selected
-    ? 'Перетаскивайте для вращения · Esc — вернуть деталь'
-    : 'Перетаскивайте для вращения · нажмите на часть';
+    ? 'Перетаскивайте для вращения · Esc — вернуть'
+    : 'Перетаскивайте для вращения · нажмите на деталь';
+  detailLink.hidden = !selected;
 }
 
 function select(id, fromCatalog = false) {
@@ -353,6 +355,47 @@ function reset(nextMode = mode) {
   updateInterface();
   updateScene();
 }
+
+const routes = document.querySelector('#routes');
+for (const route of circulationRoutes) {
+  const panel = document.createElement('article');
+  panel.className = 'route';
+  panel.style.setProperty('--route', route.color);
+  const heading = document.createElement('h3');
+  heading.textContent = route.heading;
+  const intro = document.createElement('p');
+  intro.textContent = route.description;
+  const list = document.createElement('ol');
+  for (const [id, label] of route.steps) {
+    const step = document.createElement('li');
+    if (id) {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.routePart = id;
+      button.textContent = label;
+      step.append(button);
+    } else step.textContent = label;
+    list.append(step);
+  }
+  panel.append(heading, intro, list);
+  routes.append(panel);
+}
+routes.addEventListener('click', event => {
+  const button = event.target.closest('[data-route-part]');
+  if (!button) return;
+  const part = parts.find(item => item.id === button.dataset.routePart);
+  mode = part.mode;
+  selected = part.id;
+  updateInterface();
+  updateScene();
+  if (matchMedia('(max-width: 840px)').matches) {
+    stage.scrollIntoView({ block: 'start' });
+    detailLink.focus({ preventScroll: true });
+  } else {
+    details.scrollIntoView({ block: 'nearest' });
+    details.focus({ preventScroll: true });
+  }
+});
 
 buttons.forEach(button => button.addEventListener('click', () => reset(button.dataset.mode)));
 document.querySelector('#reset').addEventListener('click', () => reset());

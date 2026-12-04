@@ -1,33 +1,76 @@
 <!doctype html>
 <html lang="ru">
-<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Сердце · Интерактивный атлас</title></head>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f4f2ee">
+  <link rel="icon" href="data:,">
+  <title>Сердце человека · 3D-атлас</title>
+</head>
 <body>
 <main>
-<header><span class="mark" aria-hidden="true">♥</span><div><p class="eyebrow">ИНТЕРАКТИВНЫЙ АТЛАС</p><h1>Сердце человека</h1></div></header>
-<div class="layout">
-<section class="viewer" aria-label="Трёхмерная модель сердца">
-<div class="toolbar" aria-label="Вид модели"><button data-mode="outer" aria-pressed="true">Общий вид</button><button data-mode="inner" aria-pressed="false">Полости</button><button data-mode="valves" aria-pressed="false">Клапаны</button></div>
-<div id="stage"><p id="status" role="status">Загружаем модель…</p></div>
-<div id="cycle">
-<div class="cycle-controls">
-<button id="play" aria-pressed="false">▶ Запустить цикл</button>
-<label for="rhythm">Ритм <select id="rhythm" aria-describedby="rhythm-summary"></select></label>
-<button id="slow" aria-pressed="false">Замедлить ×4</button>
-</div>
-<p id="rhythm-summary"></p>
-<div id="phases" role="group" aria-label="Фазы работы желудочков"></div>
-<p id="phase-summary"></p>
-</div>
-<div class="view-footer"><span id="hint">Перетаскивайте для вращения · нажмите на часть сердца</span><button id="reset">↺ Сбросить вид</button></div>
-</section>
-<aside>
-<section class="details" aria-live="polite" id="details"></section>
-<section class="catalog"><div class="catalog-heading"><h2>Структуры</h2><span id="count"></span></div><div id="parts"></div></section>
-</aside>
-</div>
-<footer><span>Модель <a href="https://github.com/organui/heart-3d">BodyParts3D © DBCLS, адаптация OrganUI</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span><span>Источники <a href="https://www.nhlbi.nih.gov/health/arrhythmias/types">NHLBI</a>, <a href="https://www.ncbi.nlm.nih.gov/mesh/68065809">NCBI</a> и <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/19-1-heart-anatomy">OpenStax</a></span></footer>
+  <header class="page-header">
+    <div>
+      <h1>Сердце человека</h1>
+      <p>Изучите строение сердца и проследите путь крови через его камеры</p>
+    </div>
+    <a class="jump-link" href="#circulation">К схеме кровообращения <span aria-hidden="true">↓</span></a>
+  </header>
+  <div class="layout">
+    <section class="viewer" aria-label="Трёхмерная модель сердца">
+      <div class="toolbar">
+        <div class="modes" role="group" aria-label="Вид модели">
+          <button data-mode="outer" aria-pressed="true">Общий вид</button>
+          <button data-mode="inner" aria-pressed="false">Полости</button>
+          <button data-mode="valves" aria-pressed="false">Клапаны</button>
+        </div>
+        <button id="reset">Сбросить вид</button>
+      </div>
+      <div id="stage">
+        <p id="status" role="status">Загружается 3D-модель…</p>
+        <div class="stage-instructions">
+          <span id="hint">Перетаскивайте, чтобы вращать</span>
+          <a id="jump-detail" href="#details" hidden>Описание детали ↓</a>
+        </div>
+      </div>
+      <section id="cycle" aria-label="Сердечный цикл">
+        <div class="cycle-controls">
+          <button id="play" aria-pressed="false">Запустить цикл</button>
+          <label for="rhythm">Ритм <select id="rhythm" aria-describedby="rhythm-summary"></select></label>
+          <button id="slow" aria-pressed="false">Замедлить ×4</button>
+        </div>
+        <p id="rhythm-summary"></p>
+        <div class="phase-panel">
+          <h2>Фазы цикла</h2>
+          <div id="phases" role="group" aria-label="Фазы работы желудочков"></div>
+          <p id="phase-summary"></p>
+        </div>
+      </section>
+    </section>
+    <aside aria-label="Анатомия сердца">
+      <section id="details" class="details" aria-live="polite" tabindex="-1"></section>
+      <section class="catalog" aria-labelledby="catalog-title">
+        <div class="catalog-heading">
+          <h2 id="catalog-title">Структуры</h2>
+          <span id="count"></span>
+        </div>
+        <div id="parts"></div>
+      </section>
+    </aside>
+  </div>
+  <section class="circulation" id="circulation" aria-labelledby="circulation-title">
+    <div class="circulation-heading">
+      <h2 id="circulation-title">Путь крови</h2>
+      <p>Нажмите на название структуры, чтобы найти её на 3D-модели</p>
+    </div>
+    <div id="routes"></div>
+    <p class="circulation-note">Артерии несут кровь <strong>от сердца</strong>, вены — <strong>к сердцу</strong>. Поэтому лёгочные артерии несут бедную кислородом кровь, а лёгочные вены — богатую кислородом.</p>
+  </section>
+  <footer>
+    <div>Модель <a href="https://github.com/organui/heart-3d">BodyParts3D © DBCLS, адаптация OrganUI</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
+    <div>Источники <a href="https://www.nhlbi.nih.gov/health/heart/blood-flow">NHLBI</a>, <a href="https://www.ncbi.nlm.nih.gov/mesh/68065809">NCBI</a> и <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/19-1-heart-anatomy">OpenStax</a></div>
+  </footer>
 </main>
 <script type="module" src="/heart.js"></script>
 </body>
 </html>
-

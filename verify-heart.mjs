@@ -61,6 +61,10 @@ try {
   await page.locator('#rhythm').selectOption('fibrillation');
   await page.getByRole('button',{name:'Наполнение',exact:true}).click();
   await page.locator('#phase-summary').getByText(/Согласованного сокращения предсердий нет/).waitFor();
+  await page.locator('#routes [data-route-part=mitral]').click();
+  await page.locator('#details h2').getByText('Митральный клапан').waitFor();
+  assert.equal(await page.locator('#details [lang=la]').textContent(),'Valva mitralis');
+  assert.equal(await page.locator('[data-mode=valves]').getAttribute('aria-pressed'),'true');
   await page.getByRole('button',{name:'Общий вид'}).click();
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:'heart-mobile.png',fullPage:true});
@@ -68,6 +72,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('3D ready; canvas click, Escape, inner mode, valve mode, whole-heart contraction, reset and narrow layout passed.');
 } finally { await browser.close(); }
+
 
 
 
