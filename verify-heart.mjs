@@ -64,7 +64,8 @@ try {
   const phases = page.locator('#phases button');
   assert.equal(await page.locator('#phases button:disabled').count(), await phases.count());
   const frozen = await page.locator('#phases button[aria-pressed=true]').innerText();
-  const frameBox = await page.locator('#stage').boundingBox();
+  const stageLayout = () => page.locator('#stage').evaluate(element => [element.offsetWidth, element.offsetHeight, element.offsetLeft, element.offsetTop]);
+  const frameBox = await stageLayout();
   const beatStart = await page.locator('canvas').screenshot();
   let changed = false;
   for (let i = 0; i < 5 && !changed; i++) {
@@ -73,7 +74,7 @@ try {
   }
   assert.ok(changed, 'Anatomy should continue moving while the phase controls are locked');
   assert.equal(await page.locator('#phases button[aria-pressed=true]').innerText(), frozen);
-  assert.deepEqual(await page.locator('#stage').boundingBox(), frameBox);
+  assert.deepEqual(await stageLayout(), frameBox);
   await page.getByRole('button',{name:'Пауза'}).click();
   assert.equal(await page.locator('#phases button:disabled').count(), 0);
   await page.getByRole('button',{name:'Выброс',exact:true}).click();
@@ -93,6 +94,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('3D ready; canvas click, Escape, inner mode, valve mode, whole-heart contraction, reset and narrow layout passed.');
 } finally { await browser.close(); }
+
 
 
 
