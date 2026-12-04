@@ -6,6 +6,7 @@ import { addTissueDetail, tissueMaterial } from './tissue.js';
 import { addMotionTargets, beatDuration, cycleDuration, phaseOffset, phasePose, rhythms, sampleCycle } from './cardiac-motion.js';
 import { createHeartAudio, cycleSoundCues } from './heart-audio.js';
 import { refineVessel, sampleCoronarySurface } from './heart-geometry.js';
+import { createCirculation, flowForPhase } from './circulation-3d.js';
 import './heart.css';
 
 const audio = createHeartAudio();
@@ -40,6 +41,10 @@ const details = document.querySelector('#details');
 const catalog = document.querySelector('#parts');
 const catalogTitle = document.querySelector('#catalog-title');
 const detailLink = document.querySelector('#jump-detail');
+const flowLegend = document.querySelector('#flow-legend');
+const flowPhaseLabel = document.querySelector('#flow-phase');
+let circulation;
+let displayedFlowPhase = '';
 const buttons = [...document.querySelectorAll('[data-mode]')];
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const objects = new Map();
@@ -241,6 +246,7 @@ function showDetails() {
     const overview = {
       outer: ['Выберите структуру', 'Нажмите на сердце или выберите название из списка. Вы увидите, где находится деталь и как она работает.', 'На переднем виде правая сторона сердца будет слева от вас.'],
       inner: ['Полости желудочков', 'Цветные объёмы показывают пространство внутри желудочков. Их можно сравнить через полупрозрачную стенку сердца.', 'Правый желудочек отправляет кровь в лёгкие, левый — в аорту.'],
+      flow: ['Кровоток внутри сердца', 'Запустите цикл, чтобы увидеть движение крови. На паузе выберите «Наполнение» или «Выброс», чтобы сравнить пути.', 'Цвета показывают, сколько кислорода несёт кровь. Линии и частицы схематически показывают направление потока.'],
       valves: ['Клапаны сердца', 'Выберите клапан, чтобы рассмотреть его створки. Запустите цикл, чтобы увидеть, когда клапан открывается.', 'Клапаны показаны схематически. Движущиеся точки обозначают направление тока крови.'],
     };
     const [heading, intro, key] = overview[mode];
@@ -387,7 +393,7 @@ function updateScene(reframe = true) {
     for (const mesh of meshes) {
       const materials = meshMaterials.get(mesh);
       mesh.material = ghost ? materials.ghost : materials.solid;
-      if (ghost) mesh.material.opacity = context ? (selected ? .17 : .24) : .30;
+      if (ghost) mesh.material.opacity = mode === 'flow' ? .15 : context ? (selected ? .17 : .24) : .30;
       mesh.castShadow = !ghost;
       mesh.receiveShadow = !ghost;
       mesh.renderOrder = active ? 2 : 0;
@@ -417,7 +423,9 @@ function updateInterface() {
   else showDetails();
   buttons.forEach(button => button.setAttribute('aria-pressed', String(mode === button.dataset.mode)));
   const shown = parts.filter(part => part.mode === mode);
-  catalogTitle.textContent = groups[mode];
+  flowLegend.hidden = mode !== 'flow';
+  catalog.closest('.catalog').hidden = mode === 'flow';
+  if (mode !== 'flow') catalogTitle.textContent = groups[mode];
   document.querySelector('#count').textContent = String(shown.length);
   catalog.replaceChildren(...shown.map(part => {
     const button = document.createElement('button');
@@ -428,7 +436,7 @@ function updateInterface() {
     button.append(dot, part.name);
     return button;
   }));
-  document.querySelector('#hint').textContent = selected
+  document.querySelector('#hint').textContent = mode === 'flow' ? 'Перетаскивайте для вращения' : selected
     ? 'Перетаскивайте для вращения · Esc — вернуть'
     : 'Перетаскивайте для вращения · нажмите на деталь';
   detailLink.hidden = !selected;
@@ -558,6 +566,8 @@ async function start() {
     register(part, mesh, anatomy);
   }
   parts.filter(item => item.mode === 'valves').forEach(makeValve);
+  circulation = createCirculation(center, scale);
+  scene.add(circulation.group);
   updateScene();
   const ray = new THREE.Raycaster();
   let down = null;
@@ -624,6 +634,19 @@ async function start() {
       const sample = sampleCycle(cycleTime);
       progress = sample.progress;
       phase = sample.index;
+    }
+    const showingFlow = mode === 'flow';
+    circulation.update(showingFlow, phase, progress);
+    if (showingFlow) {
+      const flowPhase = flowForPhase(phase);
+      if (displayedFlowPhase !== flowPhase) {
+        displayedFlowPhase = flowPhase;
+        flowPhaseLabel.textContent = {
+          filling: 'Из предсердий в желудочки',
+          ejection: 'Из желудочков в аорту и лёгочный ствол',
+          closed: 'Все клапаны закрыты',
+        }[flowPhase];
+      }
     }
     const pose = phasePose(phase, progress);
     if (rhythm === 'fibrillation') pose.atrial = 0;
@@ -700,6 +723,7 @@ start().catch(error => {
   console.error(error);
   status.textContent = 'Не удалось открыть 3D-модель. Описания доступны в списке структур.';
 });
+
 
 
 

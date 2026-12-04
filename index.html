@@ -23,11 +23,17 @@
           <button data-mode="outer" aria-pressed="true">Общий вид</button>
           <button data-mode="inner" aria-pressed="false">Полости</button>
           <button data-mode="valves" aria-pressed="false">Клапаны</button>
+          <button data-mode="flow" aria-pressed="false">Кровоток</button>
         </div>
         <button id="reset">Сбросить вид</button>
       </div>
       <div id="stage">
         <p id="status" role="status">Загружается 3D-модель…</p>
+        <div id="flow-legend" hidden>
+          <span class="oxygen-low">Мало кислорода</span>
+          <span class="oxygen-high">Много кислорода</span>
+          <strong id="flow-phase"></strong>
+        </div>
         <div class="stage-instructions">
           <span id="hint">Перетаскивайте, чтобы вращать</span>
           <a id="jump-detail" href="#details" hidden>Описание детали ↓</a>
@@ -103,4 +109,5 @@
 <script type="module" src="/heart.js"></script>
 </body>
 </html>
+
 

@@ -131,3 +131,12 @@ footer { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 6p
 .anatomy-overview dd { margin: 0; color: var(--muted); font-size: 14px; line-height: 1.5; }
 .anatomy-overview p { font-size: 13px; }
 @media (max-width: 560px) { .anatomy-overview dl { grid-template-columns: 1fr; gap: 12px; } }
+
+#flow-legend { position: absolute; z-index: 1; top: 10px; left: 10px; display: grid; grid-template-columns: repeat(2, minmax(0, max-content)); gap: 4px 10px; max-width: calc(100% - 20px); padding: 6px 8px; border-radius: 5px; color: #f6eeeb; background: #211e21e8; font-size: 12px; pointer-events: none; }
+#flow-legend span { display: inline-flex; align-items: center; gap: 4px; }
+#flow-legend span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--oxygen); }
+.oxygen-low { --oxygen: #8cc7ff; }
+.oxygen-high { --oxygen: #ff9a87; }
+#flow-phase { grid-column: 1 / -1; font-weight: 600; }
+@media (max-width: 560px) { .toolbar { flex-wrap: wrap; } }
+
