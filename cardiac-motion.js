@@ -3,6 +3,24 @@ import * as THREE from 'three';
 const duration = [1700, 330, 1040, 430];
 export const cycleDuration = duration.reduce((total, value) => total + value, 0);
 
+export const rhythms = {
+  sinus: { name: 'Синусовый ритм', bpm: 72, summary: '72 уд/мин · равномерные интервалы.' },
+  slow: { name: 'Синусовая брадикардия', bpm: 48, summary: '48 уд/мин · равномерные, более длинные интервалы.' },
+  fast: { name: 'Синусовая тахикардия', bpm: 120, summary: '120 уд/мин · равномерные, более короткие интервалы.' },
+  respiratory: { name: 'Дыхательная аритмия', bpm: 72, summary: 'При вдохе интервалы короче, при выдохе — длиннее.' },
+  fibrillation: { name: 'Фибрилляция предсердий', bpm: 95, summary: 'Желудочки бьются нерегулярно. Предсердия теряют согласованное сокращение.' },
+};
+
+export function beatDuration(id, beat) {
+  const base = 60000 / rhythms[id].bpm;
+  if (id === 'respiratory') return base * (1 - .22 * Math.sin(beat * Math.PI / 3));
+  if (id === 'fibrillation') {
+    const variation = Math.sin((beat + 1) * 127.1) * 43758.5453;
+    return base * (.62 + .81 * (variation - Math.floor(variation)));
+  }
+  return base;
+}
+
 export function phaseOffset(index) {
   return duration.slice(0, index).reduce((total, value) => total + value, 0);
 }

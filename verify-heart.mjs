@@ -1,5 +1,10 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
+import {beatDuration} from './cardiac-motion.js';
+assert.ok(beatDuration('slow', 0) > beatDuration('sinus', 0));
+assert.ok(beatDuration('fast', 0) < beatDuration('sinus', 0));
+assert.notEqual(beatDuration('respiratory', 0), beatDuration('respiratory', 1));
+assert.notEqual(beatDuration('fibrillation', 0), beatDuration('fibrillation', 1));
 const browser = await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
 try {
   const page = await browser.newPage({viewport:{width:1366,height:850}, reducedMotion:'reduce'});
@@ -32,6 +37,10 @@ try {
   await page.locator('[data-part=aortic-valve]').click();
   await page.getByText('Выброс · клапан открыт',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Запустить цикл'}).click();
+  await page.locator('#rhythm').selectOption('fast');
+  await page.locator('#rhythm-summary').getByText(/120 уд/).waitFor();
+  await page.locator('#slow').click();
+  assert.equal(await page.locator('#slow').getAttribute('aria-pressed'),'true');
   const phases = page.locator('#phases button');
   assert.equal(await page.locator('#phases button:disabled').count(), await phases.count());
   const frozen = await page.locator('#phases button[aria-pressed=true]').innerText();
@@ -49,6 +58,9 @@ try {
   assert.equal(await page.locator('#phases button:disabled').count(), 0);
   await page.getByRole('button',{name:'Выброс',exact:true}).click();
   await page.screenshot({path:'heart-valve.png'});
+  await page.locator('#rhythm').selectOption('fibrillation');
+  await page.getByRole('button',{name:'Наполнение',exact:true}).click();
+  await page.locator('#phase-summary').getByText(/Согласованного сокращения предсердий нет/).waitFor();
   await page.getByRole('button',{name:'Общий вид'}).click();
   await page.setViewportSize({width:390,height:844});
   await page.screenshot({path:'heart-mobile.png',fullPage:true});
@@ -56,6 +68,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('3D ready; canvas click, Escape, inner mode, valve mode, whole-heart contraction, reset and narrow layout passed.');
 } finally { await browser.close(); }
+
 
 
 
