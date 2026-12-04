@@ -32,8 +32,21 @@ try {
   await page.locator('[data-part=aortic-valve]').click();
   await page.getByText('Выброс · клапан открыт',{exact:true}).waitFor();
   await page.getByRole('button',{name:'Запустить цикл'}).click();
-  await page.locator('#phases button[aria-pressed=true]').getByText('Начало расслабления',{exact:true}).waitFor();
+  const phases = page.locator('#phases button');
+  assert.equal(await page.locator('#phases button:disabled').count(), await phases.count());
+  const frozen = await page.locator('#phases button[aria-pressed=true]').innerText();
+  const frameBox = await page.locator('#stage').boundingBox();
+  const beatStart = await page.locator('canvas').screenshot();
+  let changed = false;
+  for (let i = 0; i < 5 && !changed; i++) {
+    await page.waitForTimeout(350);
+    changed = !(await page.locator('canvas').screenshot()).equals(beatStart);
+  }
+  assert.ok(changed, 'Anatomy should continue moving while the phase controls are locked');
+  assert.equal(await page.locator('#phases button[aria-pressed=true]').innerText(), frozen);
+  assert.deepEqual(await page.locator('#stage').boundingBox(), frameBox);
   await page.getByRole('button',{name:'Пауза'}).click();
+  assert.equal(await page.locator('#phases button:disabled').count(), 0);
   await page.getByRole('button',{name:'Выброс',exact:true}).click();
   await page.screenshot({path:'heart-valve.png'});
   await page.getByRole('button',{name:'Общий вид'}).click();
@@ -43,5 +56,6 @@ try {
   assert.deepEqual(errors,[]);
   console.log('3D ready; canvas click, Escape, inner mode, valve mode, whole-heart contraction, reset and narrow layout passed.');
 } finally { await browser.close(); }
+
 
 

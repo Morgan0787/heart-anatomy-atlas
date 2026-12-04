@@ -43,6 +43,21 @@ let selected = null;
 let cameraGoal = null;
 let renderer;
 let controls;
+let frame = 0;
+let ready = false;
+let onScreen = true;
+let shadowDirty = true;
+let drawFrame;
+
+function requestDraw() {
+  if (ready && onScreen && !document.hidden && !frame) frame = requestAnimationFrame(drawFrame);
+}
+
+function setDrawingScale() {
+  if (!renderer) return;
+  const ceiling = cycleStarted === null ? 1.35 : 1.05;
+  renderer.setPixelRatio(Math.min(devicePixelRatio, ceiling));
+}
 
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(35, 1, .05, 100);
@@ -51,7 +66,7 @@ scene.add(anatomy, new THREE.HemisphereLight(0xffe4d8, 0x6c4f58, 1.45));
 const keyLight = new THREE.DirectionalLight(0xffe4d7, 3.05);
 keyLight.position.set(-3, 5, 4);
 keyLight.castShadow = true;
-keyLight.shadow.mapSize.set(1536, 1536);
+keyLight.shadow.mapSize.set(768, 768);
 Object.assign(keyLight.shadow.camera, { left: -3.3, right: 3.3, top: 3.3, bottom: -3.3, near: .5, far: 13 });
 keyLight.shadow.camera.updateProjectionMatrix();
 keyLight.shadow.bias = -.0002;
@@ -128,13 +143,10 @@ function makeValve(part, index) {
   const flow = new THREE.Group();
   const color = ['mitral', 'aortic-valve'].includes(part.id) ? '#ff706b' : '#84a6f4';
   const tracer = new THREE.MeshBasicMaterial({ color });
-  for (let i = 0; i < 12; i++) {
-    const bead = new THREE.Mesh(flowBead, tracer);
-    const angle = i * 2.4;
-    const radius = .09 + .16 * ((i % 5) / 4);
-    bead.position.set(radius * Math.cos(angle), radius * Math.sin(angle), 0);
-    flow.add(bead);
-  }
+  const beads = new THREE.InstancedMesh(flowBead, tracer, 12);
+  beads.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  beads.frustumCulled = false;
+  flow.add(beads);
   flow.visible = false;
   object.add(flow);
   objects.get(part.id).flow = flow;
@@ -172,15 +184,23 @@ function showDetails() {
 
 function showPhase(index) {
   phase = index;
-  phaseButtons.forEach((button, i) => button.setAttribute('aria-pressed', String(i === phase)));
+  if (cycleStarted !== null) return;
+  phaseButtons.forEach((button, i) => {
+    button.disabled = false;
+    button.setAttribute('aria-pressed', String(i === phase));
+  });
   phaseSummary.textContent = phases[phase][1];
   showDetails();
+  shadowDirty = true;
+  requestDraw();
 }
 
 function stopCycle() {
   cycleStarted = null;
   play.setAttribute('aria-pressed', 'false');
   play.textContent = '▶ Запустить цикл';
+  setDrawingScale();
+  showPhase(phase);
 }
 
 play.addEventListener('click', () => {
@@ -188,6 +208,10 @@ play.addEventListener('click', () => {
   play.setAttribute('aria-pressed', 'true');
   play.textContent = 'Ⅱ Пауза';
   cycleStarted = performance.now() - cycleTime;
+  phaseButtons.forEach(button => { button.disabled = true; });
+  phaseSummary.textContent = 'Цикл запущен. Нажмите «Пауза», чтобы выбрать отдельную фазу.';
+  setDrawingScale();
+  requestDraw();
 });
 
 function cameraTo(target, distance, direction) {
@@ -213,7 +237,6 @@ function updateScene(reframe = true) {
       mesh.material.depthWrite = !ghost;
       mesh.castShadow = !ghost;
       mesh.renderOrder = active ? 2 : 0;
-      mesh.material.needsUpdate = true;
     }
     if (active && reframe) {
       const distance = Math.max(1.25, object.diameter * (camera.aspect < .8 ? 2.55 : 2.05));
@@ -228,10 +251,13 @@ function updateScene(reframe = true) {
     controls.minDistance = 1.1;
     controls.maxDistance = Math.max(15, distance * 2);
   }
+  shadowDirty = true;
+  requestDraw();
 }
 
 function updateInterface() {
-  showPhase(phase);
+  if (cycleStarted === null) showPhase(phase);
+  else showDetails();
   buttons.forEach(button => button.setAttribute('aria-pressed', String(mode === button.dataset.mode)));
   const shown = parts.filter(part => part.mode === mode);
   document.querySelector('#count').textContent = shown.length + ' / ' + parts.length;
@@ -276,10 +302,11 @@ updateInterface();
 
 async function start() {
   renderer = new THREE.WebGLRenderer({ alpha: true, antialias: true });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  setDrawingScale();
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = .94;
   renderer.shadowMap.enabled = true;
+  renderer.shadowMap.autoUpdate = false;
   renderer.domElement.setAttribute('aria-label', 'Вращаемая анатомическая модель');
   stage.prepend(renderer.domElement);
   camera.position.set(.4, .4, 5.4);
@@ -287,6 +314,7 @@ async function start() {
   controls.enablePan = false;
   controls.enableDamping = !reduced.matches;
   controls.addEventListener('start', () => { cameraGoal = null; });
+  controls.addEventListener('change', requestDraw);
 
   const resize = () => {
     camera.aspect = stage.clientWidth / Math.max(1, stage.clientHeight);
@@ -297,7 +325,20 @@ async function start() {
   new ResizeObserver(resize).observe(stage);
   resize();
 
-  const model = await new GLTFLoader().loadAsync(globalThis.embeddedHeart || './heart.glb');
+  const loader = new GLTFLoader();
+  let model;
+  if (globalThis.embeddedHeart || !globalThis.DecompressionStream) {
+    model = await loader.loadAsync(globalThis.embeddedHeart || './heart.glb');
+  } else {
+    try {
+      const response = await fetch('./heart.glb.pack');
+      if (!response.ok || !response.body) throw new Error('Model transfer failed');
+      const data = response.body.pipeThrough(new DecompressionStream('gzip'));
+      model = await loader.parseAsync(await new Response(data).arrayBuffer(), '');
+    } catch {
+      model = await loader.loadAsync('./heart.glb');
+    }
+  }
   const bounds = new THREE.Box3().setFromObject(model.scene);
   const center = bounds.getCenter(new THREE.Vector3());
   const size = bounds.getSize(new THREE.Vector3());
@@ -332,39 +373,61 @@ async function start() {
     const hit = ray.intersectObjects(candidates, false)[0];
     if (hit) select(hit.object.userData.partId);
   });
-  let last = performance.now();
-  renderer.setAnimationLoop(now => {
-    const speed = reduced.matches ? 1 : 1 - Math.exp(-Math.min(now - last, 50) / 85);
+  let last = 0;
+  const beadMatrix = new THREE.Matrix4();
+  const resumeDrawing = () => {
+    if (cycleStarted !== null) cycleStarted = performance.now() - cycleTime;
+    requestDraw();
+  };
+  document.addEventListener('visibilitychange', resumeDrawing);
+  new IntersectionObserver(([entry]) => {
+    onScreen = entry.isIntersecting;
+    if (onScreen) resumeDrawing();
+  }).observe(stage);
+  drawFrame = now => {
+    frame = 0;
+    if (!onScreen || document.hidden) return;
+    const speed = reduced.matches ? 1 : 1 - Math.exp(-Math.min(Math.max(now - last, 1), 70) / 75);
     last = now;
+    let settling = false;
     if (cycleStarted !== null) {
       cycleTime = Math.max(0, now - cycleStarted) % cycleDuration;
       const sample = sampleCycle(cycleTime);
       progress = sample.progress;
-      if (sample.index !== phase) showPhase(sample.index);
+      phase = sample.index;
     }
     const pose = phasePose(phase, progress);
     for (const [id, { holder, goal, meshes, flow }] of objects) {
       holder.position.lerp(goal, speed);
       if (!holder.visible) continue;
+      settling ||= holder.position.distanceToSquared(goal) > .000004;
       const open = Number(phases[phase][id.endsWith('-valve') ? 3 : 2]);
       for (const mesh of meshes) {
         const morphs = mesh.morphTargetInfluences;
         if (!morphs) continue;
         if (morphs.length === 1) {
           morphs[0] = THREE.MathUtils.lerp(morphs[0], open, speed);
+          settling ||= Math.abs(morphs[0] - open) > .006;
         } else {
           morphs[0] = THREE.MathUtils.lerp(morphs[0], pose.atrial, speed);
           morphs[1] = THREE.MathUtils.lerp(morphs[1], pose.ventricular, speed);
           morphs[2] = THREE.MathUtils.lerp(morphs[2], pose.arterial, speed);
+          settling ||= Math.max(Math.abs(morphs[0] - pose.atrial),
+            Math.abs(morphs[1] - pose.ventricular), Math.abs(morphs[2] - pose.arterial)) > .006;
         }
       }
       if (flow) {
         flow.visible = Boolean(open) && cycleStarted !== null && !reduced.matches && (!selected || id === selected);
         if (flow.visible) {
           const direction = id.endsWith('-valve') ? 1 : -1;
-          flow.children.forEach((bead, i) => {
-            bead.position.z = direction * (((cycleTime / 540 + i / 12) % 1) * 1.12 - .56);
-          });
+          const beads = flow.children[0];
+          for (let i = 0; i < beads.count; i++) {
+            const radius = .09 + .16 * ((i % 5) / 4);
+            const z = direction * (((cycleTime / 540 + i / 12) % 1) * 1.12 - .56);
+            beadMatrix.makeTranslation(radius * Math.cos(i * 2.4), radius * Math.sin(i * 2.4), z);
+            beads.setMatrixAt(i, beadMatrix);
+          }
+          beads.instanceMatrix.needsUpdate = true;
         }
       }
     }
@@ -373,13 +436,20 @@ async function start() {
       controls.target.lerp(cameraGoal.target, speed);
       if (camera.position.distanceToSquared(cameraGoal.position) < .000001) cameraGoal = null;
     }
-    controls.update();
+    const orbiting = controls.update();
+    if (shadowDirty || (cycleStarted === null && settling)) {
+      renderer.shadowMap.needsUpdate = true;
+      shadowDirty = settling && cycleStarted === null;
+    }
     renderer.render(scene, camera);
     if (!status.hidden) {
       status.hidden = true;
       stage.dataset.ready = 'true';
     }
-  });
+    if (cycleStarted !== null || settling || cameraGoal || orbiting) requestDraw();
+  };
+  ready = true;
+  requestDraw();
 }
 
 start().catch(error => {

@@ -36,13 +36,19 @@ export function addTissueDetail(material) {
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>
 varying vec3 tissuePosition;
+vec4 tissueHash(vec4 p) {
+  p = fract(p * .1031);
+  p *= p + 33.33;
+  p *= p + p;
+  return fract(p);
+}
 float tissueNoise(vec3 p) {
   vec3 cell = floor(p);
   vec3 f = fract(p);
   f = f*f*(3.0-2.0*f);
   float n = dot(cell,vec3(1.0,57.0,113.0));
-  vec4 a = fract(sin(n+vec4(0.0,1.0,57.0,58.0))*43758.5453);
-  vec4 b = fract(sin(n+vec4(113.0,114.0,170.0,171.0))*43758.5453);
+  vec4 a = tissueHash(n+vec4(0.0,1.0,57.0,58.0));
+  vec4 b = tissueHash(n+vec4(113.0,114.0,170.0,171.0));
   return mix(mix(mix(a.x,a.y,f.x),mix(a.z,a.w,f.x),f.y),
              mix(mix(b.x,b.y,f.x),mix(b.z,b.w,f.x),f.y),f.z);
 }
