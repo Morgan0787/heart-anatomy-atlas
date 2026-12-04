@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ru">
+<head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="icon" href="data:,"><title>Сердце · Интерактивный атлас</title>  <script type="module" crossorigin src="./assets/index-WPN35jRb.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-CBmMYRwA.css">
+</head>
+<body>
+<main>
+<header><span class="mark" aria-hidden="true">♥</span><div><p class="eyebrow">ИНТЕРАКТИВНЫЙ АТЛАС</p><h1>Сердце человека</h1></div></header>
+<div class="layout">
+<section class="viewer" aria-label="Трёхмерная модель сердца">
+<div class="toolbar" aria-label="Вид модели"><button data-mode="outer" aria-pressed="true">Общий вид</button><button data-mode="inner" aria-pressed="false">Полости</button><button data-mode="valves" aria-pressed="false">Клапаны</button></div>
+<div id="stage"><p id="status" role="status">Загружаем модель…</p></div>
+<div id="cycle" hidden>
+<button id="play" aria-pressed="false">▶ Запустить цикл</button>
+<div id="phases" role="group" aria-label="Фазы работы желудочков"></div>
+</div>
+<div class="view-footer"><span id="hint">Перетаскивайте для вращения · нажмите на часть сердца</span><button id="reset">↺ Сбросить вид</button></div>
+</section>
+<aside>
+<section class="details" aria-live="polite" id="details"></section>
+<section class="catalog"><div class="catalog-heading"><h2>Структуры</h2><span id="count"></span></div><div id="parts"></div></section>
+</aside>
+</div>
+<footer><span>Модель <a href="https://github.com/organui/heart-3d">BodyParts3D © DBCLS, адаптация OrganUI</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span><span>Анатомические источники <a href="https://www.nhlbi.nih.gov/health/heart/blood-flow">NHLBI</a> и <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/19-1-heart-anatomy">OpenStax</a></span></footer>
+</main>
+</body>
+</html>
+
