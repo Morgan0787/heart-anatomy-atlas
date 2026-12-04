@@ -4,7 +4,35 @@ import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { circulationRoutes, groups, parts, studyNotes } from './anatomy.js';
 import { addTissueDetail, tissueMaterial } from './tissue.js';
 import { addMotionTargets, beatDuration, cycleDuration, phaseOffset, phasePose, rhythms, sampleCycle } from './cardiac-motion.js';
+import { createHeartAudio, cycleSoundCues } from './heart-audio.js';
+import { refineVessel } from './heart-geometry.js';
 import './heart.css';
+
+const audio = createHeartAudio();
+const sound = document.querySelector('#sound');
+const soundNote = document.querySelector('#sound-note');
+const soundMarkers = [
+  { cue: 'filling', at: phaseOffset(0) },
+  { cue: 's1', at: phaseOffset(1) },
+  { cue: 'ejection', at: phaseOffset(2) },
+  { cue: 's2', at: phaseOffset(3) },
+];
+sound.addEventListener('change', async () => {
+  const mode = sound.value;
+  soundNote.hidden = mode === 'off';
+  soundNote.textContent = mode === 'flow'
+    ? 'S1 и S2 — тоны закрытия клапанов. Шорох — учебная имитация доплеровского сигнала потока.'
+    : 'S1 — закрываются митральный и трёхстворчатый клапаны. S2 — закрываются аортальный и лёгочный.';
+  try {
+    await audio.setMode(mode);
+  } catch {
+    if (sound.value !== mode) return;
+    sound.value = 'off';
+    await audio.setMode('off');
+    soundNote.hidden = false;
+    soundNote.textContent = 'Звук недоступен в этом браузере. Модель можно продолжать изучать без звука.';
+  }
+});
 
 const stage = document.querySelector('#stage');
 const status = document.querySelector('#status');
@@ -141,23 +169,36 @@ const valvePlacement = {
 function makeValve(part) {
   const object = new THREE.Group();
   const material = tissueMaterial(part);
-  const rim = new THREE.Mesh(new THREE.TorusGeometry(.47, .045, 16, 64), material);
-  object.add(rim);
-  const cusps = part.id === 'mitral' ? 2 : 3;
+  const av = !part.id.endsWith('-valve');
+  const widths = part.id === 'mitral' ? [.40,.60] : part.id === 'tricuspid' ? [.29,.35,.36] : [1/3,1/3,1/3];
+  const aspect = part.id === 'mitral' ? .78 : av ? .90 : .96;
+  const saddle = angle => (av ? .068 : .037) * Math.cos(angle * (av ? 2 : 3));
+  const ring = new THREE.TorusGeometry(.47, av ? .038 : .044, 16, 80);
+  const rimPositions = ring.getAttribute('position');
+  for (let i = 0; i < rimPositions.count; i++) {
+    const x = rimPositions.getX(i), y = rimPositions.getY(i);
+    rimPositions.setXYZ(i, x, y * aspect, rimPositions.getZ(i) + saddle(Math.atan2(y, x)));
+  }
+  ring.computeVertexNormals();
+  object.add(new THREE.Mesh(ring, material));
+  const cusps = widths.length;
   for (let c = 0; c < cusps; c++) {
     const positions = [], openPositions = [], indices = [];
+    const start = widths.slice(0, c).reduce((sum, width) => sum + width, 0);
+    const belly = av ? (.14 + widths[c] * .093) : .20;
     for (let row = 0; row <= 12; row++) {
       const r = .019 + row / 12 * .446;
       for (let col = 0; col <= 20; col++) {
         const u = col / 20;
-        const angle = (c + .025 + u * .95) * 2 * Math.PI / cusps;
+        const angle = (start + (.009 + u * .982) * widths[c]) * 2 * Math.PI;
         const fullness = Math.sin(u * Math.PI);
         const leaflet = Math.sin(row / 12 * Math.PI);
-        positions.push(r * Math.cos(angle), r * Math.sin(angle), fullness * leaflet * .12);
+        const root = saddle(angle) * (row / 12);
+        positions.push(r * Math.cos(angle), aspect * r * Math.sin(angle), root + fullness * leaflet * belly);
         const fold = (1 - row / 12) * (.72 + .22 * fullness);
         const openingRadius = r + (.465 - r) * fold;
         const openingDepth = (part.id.endsWith('-valve') ? .21 : -.36) * fold + fullness * leaflet * .08;
-        openPositions.push(openingRadius * Math.cos(angle), openingRadius * Math.sin(angle), openingDepth);
+        openPositions.push(openingRadius * Math.cos(angle), aspect * openingRadius * Math.sin(angle), root + openingDepth);
         if (row && col) {
           const i = row * 21 + col;
           indices.push(i, i - 1, i - 22, i, i - 22, i - 21);
@@ -237,6 +278,7 @@ function showPhase(index) {
 }
 
 function stopCycle() {
+  audio.silence();
   cycleStarted = null;
   play.setAttribute('aria-pressed', 'false');
   play.textContent = 'Запустить цикл';
@@ -293,6 +335,7 @@ showRhythm();
 rhythmGroup.addEventListener('click', event => {
   const button = event.target.closest('[data-rhythm]');
   if (!button || button.dataset.rhythm === rhythm) return;
+  audio.silence();
   rhythm = button.dataset.rhythm;
   showRhythm();
   beat = 0;
@@ -506,6 +549,7 @@ async function start() {
     mesh.geometry = mesh.geometry.clone();
     mesh.geometry.translate(-center.x, -center.y, -center.z);
     mesh.geometry.scale(scale, scale, scale);
+    if (['superior-vena-cava', 'ascending-aorta', 'aortic-arch', 'pulmonary-trunk'].includes(part.id)) refineVessel(mesh.geometry);
     mesh.material = tissueMaterial(part);
     addMotionTargets(mesh.geometry, part.id);
     mesh.updateMorphTargets();
@@ -533,12 +577,14 @@ async function start() {
   let last = 0;
   const beadMatrix = new THREE.Matrix4();
   const resumeDrawing = () => {
+    audio.silence();
     if (cycleStarted !== null) cycleStarted = performance.now();
     requestDraw();
   };
   document.addEventListener('visibilitychange', resumeDrawing);
   new IntersectionObserver(([entry]) => {
     onScreen = entry.isIntersecting;
+    if (!onScreen) audio.silence();
     if (onScreen) resumeDrawing();
   }).observe(stage);
   drawFrame = now => {
@@ -558,6 +604,7 @@ async function start() {
         slowFrames = 0;
         setDrawingScale();
       }
+      const previousTime = cycleTime, previousBeat = beat;
       let elapsed = Math.min(1200, Math.max(0, now - cycleStarted)) / (slowed ? 4 : 1);
       cycleStarted = now;
       let period = beatDuration(rhythm, beat, rates.get(rhythm));
@@ -567,6 +614,11 @@ async function start() {
         period = beatDuration(rhythm, ++beat, rates.get(rhythm));
       }
       cycleTime += elapsed / period * cycleDuration;
+      if (sound.value !== 'off') {
+        const cues = cycleSoundCues(previousTime, cycleTime, beat !== previousBeat, soundMarkers);
+        const lastCue = sound.value === 'tones' ? cues.findLast(({ cue }) => cue === 's1' || cue === 's2') : cues.at(-1);
+        if (lastCue) audio.play(lastCue.cue, period * (slowed ? 4 : 1) / 1000);
+      }
       const sample = sampleCycle(cycleTime);
       progress = sample.progress;
       phase = sample.index;
@@ -646,3 +698,6 @@ start().catch(error => {
   console.error(error);
   status.textContent = 'Не удалось открыть 3D-модель. Описания доступны в списке структур.';
 });
+
+
+

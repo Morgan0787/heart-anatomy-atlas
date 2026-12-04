@@ -79,9 +79,13 @@ export function addMotionTargets(geometry, id) {
     atrial[a] = (center.x - x) * .074 * atrialWeight;
     atrial[a + 1] = (-.21 - y) * .075 * atrialWeight;
     atrial[a + 2] = (center.z - z) * .09 * atrialWeight;
-    ventricular[a] = (.27 - x) * base * (isCavity ? .22 : .098);
+    const twist = .105 * base * base;
+    const xFromAxis = x - .20, zFromAxis = z - .08;
+    const dx = (Math.cos(twist) - 1) * xFromAxis - Math.sin(twist) * zFromAxis;
+    const dz = Math.sin(twist) * xFromAxis + (Math.cos(twist) - 1) * zFromAxis;
+    ventricular[a] = (.27 - x) * base * (isCavity ? .22 : .098) + dx;
     ventricular[a + 1] = (.10 - y) * base * (isCavity ? .19 : .072);
-    ventricular[a + 2] = (.07 - z) * base * (isCavity ? .22 : .10);
+    ventricular[a + 2] = (.07 - z) * base * (isCavity ? .22 : .10) + dz;
     if (isOutlet) {
       const pulse = smooth(y, .16, .67);
       arterial[a] = (x - center.x) * pulse * .065;
@@ -96,3 +100,4 @@ export function addMotionTargets(geometry, id) {
   geometry.morphAttributes.position = [atrial, ventricular, arterial]
     .map(array => new THREE.BufferAttribute(array, 3));
 }
+

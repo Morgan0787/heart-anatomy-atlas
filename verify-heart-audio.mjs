@@ -1,0 +1,42 @@
+import { chromium } from 'playwright';
+import assert from 'node:assert/strict';
+import { pathToFileURL } from 'node:url';
+const browser = await chromium.launch({channel:'chrome',args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+try {
+ const p=await browser.newPage({viewport:{width:1100,height:850},reducedMotion:'reduce'});
+ p.setDefaultTimeout(30000);
+ const errors=[];
+ p.on('pageerror',e=>errors.push(e.message));
+ p.on('console',m=>{if(m.type()==='error')errors.push(m.text())});
+ await p.addInitScript(()=>{
+   window.testAudio={tones:[],flow:0};
+   const start=OscillatorNode.prototype.start;
+   OscillatorNode.prototype.start=function(at){window.testAudio.tones.push(this.frequency.value);return start.call(this,at)};
+   const startBuffer=AudioBufferSourceNode.prototype.start;
+   AudioBufferSourceNode.prototype.start=function(at){window.testAudio.flow++;return startBuffer.call(this,at)};
+ });
+ await p.goto(process.argv[2] || pathToFileURL(process.cwd()+'/heart-atlas.html').href);
+ await p.locator('[data-ready=true]').waitFor({timeout:100000});
+ assert.equal(await p.locator('#sound').inputValue(),'off');
+ await p.screenshot({path:'heart-audio-desktop.png'});
+ await p.getByRole('button',{name:'Клапаны',exact:true}).click();
+ await p.locator('[data-part=mitral]').click();
+ await p.screenshot({path:'heart-audio-valve.png'});
+ await p.locator('#sound').selectOption('tones');
+ await p.getByRole('button',{name:'Замедлить ×4'}).click();
+ await p.getByRole('button',{name:'Запустить цикл'}).click();
+ await p.waitForFunction(()=>window.testAudio.tones.length>=2);
+ assert.equal(await p.evaluate(()=>window.testAudio.flow),0);
+ await p.locator('#sound').selectOption('flow');
+ await p.waitForFunction(()=>window.testAudio.flow>0);
+ await p.getByRole('button',{name:'Пауза'}).click();
+ const audio=await p.evaluate(()=>structuredClone(window.testAudio));
+ await p.waitForTimeout(1200);
+ assert.deepEqual(await p.evaluate(()=>window.testAudio),audio);
+ await p.setViewportSize({width:390,height:844});
+ await p.getByRole('heading',{name:'Из чего состоит сердце'}).waitFor();
+ await p.screenshot({path:'heart-audio-mobile.png',fullPage:true});
+ assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),390);
+ assert.deepEqual(errors,[]);
+ console.log('3D, valve, tone-only, flow, pause, anatomy and narrow layout passed');
+} finally {await browser.close()}

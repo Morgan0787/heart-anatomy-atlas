@@ -37,7 +37,15 @@
         <div class="cycle-controls">
           <button id="play" aria-pressed="false">Запустить цикл</button>
           <button id="slow" aria-pressed="false">Замедлить ×4</button>
+          <label class="audio-choice" for="sound">Звук
+            <select id="sound" aria-describedby="sound-note">
+              <option value="off">Выключен</option>
+              <option value="tones">Тоны сердца</option>
+              <option value="flow">Тоны и кровоток</option>
+            </select>
+          </label>
         </div>
+        <p id="sound-note" aria-live="polite" hidden></p>
         <div class="phase-panel">
           <h2>Фазы цикла</h2>
           <div id="phases" role="group" aria-label="Фазы работы желудочков"></div>
@@ -78,6 +86,15 @@
     <div id="routes"></div>
     <p class="circulation-note">Артерии несут кровь <strong>от сердца</strong>, вены — <strong>к сердцу</strong>. Поэтому лёгочные артерии несут бедную кислородом кровь, а лёгочные вены — богатую кислородом.</p>
   </section>
+  <section class="anatomy-overview" aria-labelledby="anatomy-title">
+    <h2 id="anatomy-title">Из чего состоит сердце</h2>
+    <dl>
+      <div><dt>Четыре камеры</dt><dd>Два предсердия принимают кровь. Правый желудочек отправляет её в лёгкие, левый — к органам. Перегородки разделяют правую и левую половины.</dd></div>
+      <div><dt>Четыре клапана</dt><dd>Митральный и трёхстворчатый стоят между предсердиями и желудочками. Аортальный и лёгочный находятся на выходе из желудочков. Все четыре препятствуют обратному току крови.</dd></div>
+      <div><dt>Стенка и сосуды</dt><dd>Эндокард выстилает камеры, миокард сокращается, эпикард покрывает сердце снаружи. Аорта уносит кровь к телу, а коронарные артерии снабжают сам миокард.</dd></div>
+    </dl>
+    <p><a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/19-1-heart-anatomy">Анатомия сердца · OpenStax</a></p>
+  </section>
   <footer>
     <div>Модель <a href="https://github.com/organui/heart-3d">BodyParts3D © DBCLS, адаптация OrganUI</a> · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></div>
     <div>Источники <a href="https://www.nhlbi.nih.gov/health/heart/blood-flow">NHLBI</a>, <a href="https://www.ncbi.nlm.nih.gov/mesh/68065809">NCBI</a> и <a href="https://openstax.org/books/anatomy-and-physiology-2e/pages/19-1-heart-anatomy">OpenStax</a></div>
@@ -86,3 +103,4 @@
 <script type="module" src="/heart.js"></script>
 </body>
 </html>
+
