@@ -9,7 +9,7 @@ button{font:inherit;color:inherit;cursor:pointer;background:#28212c;border:1px s
 #stage{position:relative;min-height:0;overflow:hidden;background:radial-gradient(circle,#e2b3ba24 1px,transparent 1px) 0 0/22px 22px}canvas{position:absolute;inset:0;display:block;width:100%;height:100%;touch-action:none}#status{position:absolute;z-index:2;inset:43% 12% auto;text-align:center;color:var(--muted);pointer-events:none}
 #cycle{padding:9px 12px;background:#1c1922;border-top:1px solid var(--line)}
 #phase-summary{height:2.7em;color:var(--muted);font-size:12px;line-height:1.35;margin-top:7px;overflow:auto}
-#play{min-width:145px;text-align:left}
+#play{min-width:145px;height:36px;line-height:18px;text-align:left}
 #phases button:disabled{cursor:default;opacity:.72}
 #phases button:disabled:not([aria-pressed=true]):hover{background:#28212c}
 #phases{display:grid;grid-template-columns:repeat(4,1fr);gap:5px;margin-top:6px}
