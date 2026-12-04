@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f4f2ee">
   <link rel="icon" href="data:,">
   <title>Сердце человека · 3D-атлас</title>
-  <script type="module" crossorigin src="./assets/index-Bi1Tsics.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-CeEpEppi.css">
+  <script type="module" crossorigin src="./assets/index-C_OEroL4.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BnRCcUG9.css">
 </head>
 <body>
 <main>
@@ -38,10 +38,8 @@
       <section id="cycle" aria-label="Сердечный цикл">
         <div class="cycle-controls">
           <button id="play" aria-pressed="false">Запустить цикл</button>
-          <label for="rhythm">Ритм <select id="rhythm" aria-describedby="rhythm-summary"></select></label>
           <button id="slow" aria-pressed="false">Замедлить ×4</button>
         </div>
-        <p id="rhythm-summary"></p>
         <div class="phase-panel">
           <h2>Фазы цикла</h2>
           <div id="phases" role="group" aria-label="Фазы работы желудочков"></div>
@@ -49,7 +47,15 @@
         </div>
       </section>
     </section>
-    <aside aria-label="Анатомия сердца">
+    <aside aria-label="Ритм и анатомия сердца">
+      <section class="rhythm-panel" aria-labelledby="rhythm-title">
+        <h2 id="rhythm-title">Ритм сердца</h2>
+        <div id="rhythms" role="group" aria-labelledby="rhythm-title" aria-describedby="rhythm-summary"></div>
+        <div class="rhythm-info" aria-live="polite">
+          <p id="rhythm-name"></p>
+          <p id="rhythm-summary"></p>
+        </div>
+      </section>
       <section id="details" class="details" aria-live="polite" tabindex="-1"></section>
       <section class="catalog" aria-labelledby="catalog-title">
         <div class="catalog-heading">
