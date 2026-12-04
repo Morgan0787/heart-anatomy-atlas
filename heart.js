@@ -48,6 +48,8 @@ let ready = false;
 let onScreen = true;
 let shadowDirty = true;
 let drawFrame;
+let playbackScale = 1.05;
+let slowFrames = 0;
 
 function requestDraw() {
   if (ready && onScreen && !document.hidden && !frame) frame = requestAnimationFrame(drawFrame);
@@ -55,7 +57,7 @@ function requestDraw() {
 
 function setDrawingScale() {
   if (!renderer) return;
-  const ceiling = cycleStarted === null ? 1.35 : 1.05;
+  const ceiling = cycleStarted === null ? 1.35 : playbackScale;
   renderer.setPixelRatio(Math.min(devicePixelRatio, ceiling));
 }
 
@@ -208,6 +210,8 @@ play.addEventListener('click', () => {
   play.setAttribute('aria-pressed', 'true');
   play.textContent = 'Ⅱ Пауза';
   cycleStarted = performance.now() - cycleTime;
+  playbackScale = Math.min(devicePixelRatio, 1.05);
+  slowFrames = 0;
   phaseButtons.forEach(button => { button.disabled = true; });
   phaseSummary.textContent = 'Цикл запущен. Нажмите «Пауза», чтобы выбрать отдельную фазу.';
   setDrawingScale();
@@ -387,10 +391,18 @@ async function start() {
   drawFrame = now => {
     frame = 0;
     if (!onScreen || document.hidden) return;
-    const speed = reduced.matches ? 1 : 1 - Math.exp(-Math.min(Math.max(now - last, 1), 70) / 75);
+    const frameTime = now - last;
+    const speed = reduced.matches ? 1 : 1 - Math.exp(-Math.min(Math.max(frameTime, 1), 70) / 75);
     last = now;
     let settling = false;
     if (cycleStarted !== null) {
+      if (frameTime > 39) slowFrames++;
+      else slowFrames = 0;
+      if (slowFrames >= 5 && playbackScale > .65) {
+        playbackScale = Math.max(.65, playbackScale * .82);
+        slowFrames = 0;
+        setDrawingScale();
+      }
       cycleTime = Math.max(0, now - cycleStarted) % cycleDuration;
       const sample = sampleCycle(cycleTime);
       progress = sample.progress;
