@@ -6,8 +6,8 @@
   <meta name="theme-color" content="#f4f2ee">
   <link rel="icon" href="data:,">
   <title>Сердце человека · 3D-атлас</title>
-  <script type="module" crossorigin src="./assets/index-C_OEroL4.js"></script>
-  <link rel="stylesheet" crossorigin href="./assets/index-BnRCcUG9.css">
+  <script type="module" crossorigin src="./assets/index-DQ-KpDT8.js"></script>
+  <link rel="stylesheet" crossorigin href="./assets/index-BUDDMPky.css">
 </head>
 <body>
 <main>
@@ -55,6 +55,12 @@
           <p id="rhythm-name"></p>
           <p id="rhythm-summary"></p>
         </div>
+        <div id="rate-control">
+          <label for="rate">Частота в модели</label>
+          <output id="rate-value" for="rate"></output>
+          <input id="rate" type="range" step="1" aria-describedby="rhythm-summary">
+        </div>
+        <p class="rhythm-source">Пороги для взрослых в покое · <a href="https://www.nhlbi.nih.gov/health/arrhythmias/types">NHLBI</a></p>
       </section>
       <section id="details" class="details" aria-live="polite" tabindex="-1"></section>
       <section class="catalog" aria-labelledby="catalog-title">
